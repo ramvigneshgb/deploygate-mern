@@ -7,6 +7,16 @@ const checklistItemSchema = new mongoose.Schema(
       required: [true, 'Checklist item title is required'],
       trim: true,
     },
+    category: {
+      type: String,
+      enum: [
+        'Pre-Deploy',
+        'Database',
+        'Post-Deploy Verification',
+        'Rollback Plan',
+      ],
+      default: 'Pre-Deploy',
+    },
     completed: {
       type: Boolean,
       default: false,
@@ -47,8 +57,19 @@ const releaseSchema = new mongoose.Schema(
     },
     status: {
       type: String,
-      enum: ['planned', 'in_progress', 'ready', 'blocked', 'deployed'],
+      enum: [
+        'planned',
+        'in_progress',
+        'ready',
+        'blocked',
+        'deployed',
+        'rolled_back',
+      ],
       default: 'planned',
+    },
+    rollbackReason: {
+      type: String,
+      trim: true,
     },
     checklist: {
       type: [checklistItemSchema],

@@ -1,11 +1,28 @@
 const Release = require('../models/Release');
+const mongoose = require('mongoose');
+
+function isInvalidId(id) {
+  return !mongoose.isValidObjectId(id);
+}
+
+function invalidIdResponse(res) {
+  return res.status(400).json({ message: 'Invalid release ID' });
+}
 
 async function getReleases(req, res) {
-  const releases = await Release.find().sort({ updatedAt: -1 });
+  const filter = {};
+  if (req.query.status) filter.status = req.query.status;
+  if (req.query.environment) filter.environment = req.query.environment;
+
+  const releases = await Release.find(filter).sort({ updatedAt: -1 });
   res.json(releases);
 }
 
 async function getReleaseById(req, res) {
+  if (isInvalidId(req.params.id)) {
+    return invalidIdResponse(res);
+  }
+
   const release = await Release.findById(req.params.id);
 
   if (!release) {
@@ -21,11 +38,38 @@ async function createRelease(req, res) {
 }
 
 async function updateRelease(req, res) {
-  if (req.body.status === 'deployed') {
+  if (isInvalidId(req.params.id)) {
+    return invalidIdResponse(res);
+  }
+
+  if (req.body.status === 'deployed' || req.body.status === 'rolled_back') {
     const existingRelease = await Release.findById(req.params.id);
 
     if (!existingRelease) {
       return res.status(404).json({ message: 'Release not found' });
+    }
+
+    if (
+      req.body.status === 'rolled_back' &&
+      existingRelease.status !== 'deployed'
+    ) {
+      return res.status(400).json({
+        message: 'Only deployed releases can be rolled back.',
+      });
+    }
+
+    if (req.body.status === 'rolled_back') {
+      const release = await Release.findByIdAndUpdate(
+        req.params.id,
+        {
+          status: 'rolled_back',
+          ...(req.body.rollbackReason !== undefined && {
+            rollbackReason: req.body.rollbackReason,
+          }),
+        },
+        { new: true, runValidators: true },
+      );
+      return res.json(release);
     }
 
     const checklist =
@@ -56,6 +100,10 @@ async function updateRelease(req, res) {
 }
 
 async function deleteRelease(req, res) {
+  if (isInvalidId(req.params.id)) {
+    return invalidIdResponse(res);
+  }
+
   const release = await Release.findByIdAndDelete(req.params.id);
 
   if (!release) {
